@@ -25,6 +25,19 @@ HADITH_TOPICS = ["sabr patience", "namaz prayer", "sadqa charity", "walidain par
 
 
 # ---------- request models ----------
+class RegisterIn(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+    language: str = "Urdu"
+    level: str = "beginner"
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
 class UserIn(BaseModel):
     id: str
     name: str = ""
@@ -58,6 +71,27 @@ def user_or_default(uid):
 # ---------- endpoints ----------
 @app.get("/")
 def home():
+    return {"app": "Islamic AI Assistant", "docs": "/docs"}
+
+
+@app.post("/register")
+def register(r: RegisterIn):
+    if not r.email or not r.password:
+        raise HTTPException(400, "Email aur Password zaroori hain")
+    user, err = db.register_user(r.email, r.password, r.name, r.language, r.level)
+    if err:
+        raise HTTPException(400, err)
+    return {"ok": True, "user": user}
+
+
+@app.post("/login")
+def login(l: LoginIn):
+    if not l.email or not l.password:
+        raise HTTPException(400, "Email aur Password zaroori hain")
+    user, err = db.login_user(l.email, l.password)
+    if err:
+        raise HTTPException(401, err)
+    return {"ok": True, "user": user}
     return {"app": "Islamic AI Assistant", "docs": "/docs"}
 
 

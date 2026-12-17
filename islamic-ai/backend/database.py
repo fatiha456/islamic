@@ -1,6 +1,8 @@
 """Personalization: user ki settings, chat history, bookmarks aur feedback (SQLite)."""
+import hashlib
 import json
 import sqlite3
+import uuid
 from contextlib import contextmanager
 
 import config
@@ -8,6 +10,8 @@ import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
+    email TEXT UNIQUE,
+    password_hash TEXT DEFAULT '',
     name TEXT DEFAULT '',
     language TEXT DEFAULT 'Urdu',
     level TEXT DEFAULT 'beginner',
@@ -49,9 +53,45 @@ def conn():
 def init():
     with conn() as c:
         c.executescript(SCHEMA)
+        # Check and migrate columns for existing table
+        cursor = c.execute("PRAGMA table_info(users)")
+        cols = {row["name"] for row in cursor.fetchall()}
+        if "email" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN email TEXT")
+        if "password_hash" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''")
+
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
 
 # ---------- users ----------
+def register_user(email, password, name="", language="Urdu", level="beginner", sources="quran,hadith,tafsir"):
+    email_clean = email.strip().lower()
+    pw_hash = hash_password(password)
+    uid = str(uuid.uuid4())
+    with conn() as c:
+        existing = c.execute("SELECT * FROM users WHERE email=?", (email_clean,)).fetchone()
+        if existing:
+            return None, "Email pehle se maujood hai"
+        c.execute(
+            "INSERT INTO users (id, email, password_hash, name, language, level, sources) VALUES (?,?,?,?,?,?,?)",
+            (uid, email_clean, pw_hash, name, language, level, sources),
+        )
+    return get_user(uid), None
+
+
+def login_user(email, password):
+    email_clean = email.strip().lower()
+    pw_hash = hash_password(password)
+    with conn() as c:
+        row = c.execute("SELECT * FROM users WHERE email=? AND password_hash=?", (email_clean, pw_hash)).fetchone()
+    if not row:
+        return None, "Ghalat email ya password"
+    return dict(row), None
+
+
 def upsert_user(uid, name, language, level, sources):
     with conn() as c:
         c.execute(
